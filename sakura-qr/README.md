@@ -94,8 +94,8 @@ Without WebGL, the app shows the same matrix as a flat code and says why.
 
 ## What was tested
 
-`npm test` runs the unit tests (`tests/unit`, Node's test runner) on four links,
-from a 12-character URL to a long GitHub link:
+`npm test` runs the unit tests (`tests/unit`, Node's test runner). For the sakura
+they use four links, from a 12-character URL to a long GitHub link:
 
 - Every dark voxel lies inside exactly one dark module.
 - A CPU top-down projection of the scene equals the QR matrix exactly, and
@@ -106,12 +106,18 @@ from a 12-character URL to a long GitHub link:
 - Seasons never move a voxel.
 - URL validation.
 
-`npm run build && npm run test:e2e` runs the built app in Chromium (WebGL through
+The same footprint, projection and coverage checks run for each of the eight
+Israeli trees on four links: a Hebrew one, a 12-character one, and a long one whose
+QR has an alignment pattern in the middle of the tree. A further test checks that
+the species really differ (the cypress is taller, the olive wider, which ones bear
+fruit). 63 unit tests in all.
+
+`npm run build && npm run test:e2e` runs both built pages in Chromium (WebGL through
 SwiftShader), driving it through its UI. It decodes **screenshots of the rendered
 canvas** with two independent decoders, jsQR and
 [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) (`pip install zxing-cpp pillow`).
 Each decoded text must equal the exact input. It writes the screenshots and a
-report to `test-results/`.
+report to `test-results/`. `SUITE=sakura` or `SUITE=il` runs one page only.
 
 | Run | What it covers |
 |---|---|
@@ -120,9 +126,12 @@ report to `test-results/`.
 | Keyboard only | Tab to the scene; Enter reveals and Space returns. Home and arrow keys on the season group. Tab to the speaker and the leaf swatches; arrow keys pick a colour. A link typed and submitted with Enter decodes. |
 | Reduced motion | A tap jumps straight to the top view in one frame, without particles, and decodes. |
 | Native share | A stubbed `navigator.share` receives the current link. |
+| עץ QR on Pixel 7, a 375×667 phone and desktop 1440×900 | Hebrew and right-to-left page; mirrored field with the link itself left-to-right; trees ordered right to left. Two links (an https link with a query string, and a Hebrew Wikipedia link) × all eight trees, each decoded from above after switching tree in the top view. Each switch grows a new tree in the same scene. Toggles keep the scene and the tree. Hebrew error messages, including for `ftp://`; the last scene is kept. Copy-link fallback with a Hebrew notice. Speaker toggle. |
+| עץ QR keyboard, reduced motion | Tab to the scene; Enter cuts straight to the top view and decodes. ← moves forward through the trees, → moves back, End picks the last; the fig decodes. Tab on to the speaker. |
 
-Last run: **232/232 checks passed**. 58 overhead screenshots each decoded to the
-exact link by both decoders (116 decodes). Separately, a 400-character link
+Last run: **490/490 checks passed** (232 for Sakura QR, 258 for עץ QR). 111
+overhead screenshots each decoded to the exact link by both decoders (222
+decodes, 106 of them of Israeli trees). Separately, a 400-character link
 (QR version 19, 93 modules) decoded with both decoders on a Pixel 7 and a 375 px
 phone. The no-WebGL fallback was checked with WebGL disabled; it decodes.
 
@@ -146,7 +155,9 @@ where the link grows one of eight trees common in Israel. Open it at
 `http://localhost:5173/il.html` (dev) or `dist/il.html` (build). Add `?tree=` to
 choose the tree, for example `?tree=almond`, as well as `?url=`.
 
-![The eight trees, each grown from the same link](docs/il-trees.png)
+![The eight trees, each grown from the same link](docs/il-trees.jpg)
+
+![On a phone: the olive it opens on, the almond in bloom, and the almond from above](docs/il-phone.png)
 
 | Tree | Shape |
 |---|---|
@@ -161,7 +172,8 @@ choose the tree, for example `?tree=almond`, as well as `?url=`.
 
 The garden is local too: Jerusalem-stone tiles and a golden limestone rim. The
 finder patterns are basalt dry-stone walls with rosemary inside, and red anemones
-grow in the grass. The chimes use a Hijaz scale. Errors, notices and labels are in
+grow in the grass. The rosemary is kept nearly as dark as the basalt. With paler
+sage in the centres, jsQR lost the finder patterns on a 1280×800 screen. The chimes use a Hijaz scale. Errors, notices and labels are in
 Hebrew. The link field stays left-to-right inside the right-to-left layout, and
 arrow keys in the tree picker follow the reading direction (← moves forward).
 Hebrew links such as `https://he.wikipedia.org/wiki/זית_אירופי` are encoded
