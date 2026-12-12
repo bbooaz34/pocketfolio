@@ -1,4 +1,8 @@
 import { KIND, type QRMatrix } from '../qr.ts';
+import { EMPTY, FRUIT, Grower, hash, LEAF, WOOD } from './grow.ts';
+import { SAKURA, type TreeSpec } from './trees.ts';
+
+export { hash } from './grow.ts';
 
 /**
  * Turns one QR matrix into a voxel diorama.
@@ -10,8 +14,9 @@ import { KIND, type QRMatrix } from '../qr.ts';
  * the right way round.
  *
  * The rule that makes the tree scannable from above: every part in DARK_PARTS
- * (crown, trunk, branches, grass, hedges, fallen petals) is placed only inside
- * the footprint of a dark module. Light modules keep nothing above their
+ * (crown, trunk, fruit, grass, hedges, petals and flowers) is placed only
+ * inside the footprint of a dark module, and every dark module is covered
+ * edge to edge by something dark. Light modules keep nothing above their
  * off-white ground tile, at any height.
  */
 
@@ -28,6 +33,7 @@ export type PartName =
   | 'hedge'
   | 'leaf'
   | 'trunk'
+  | 'fruit'
   | 'accent';
 
 export const PART_NAMES: PartName[] = [
@@ -40,11 +46,12 @@ export const PART_NAMES: PartName[] = [
   'blade',
   'accent',
   'trunk',
+  'fruit',
   'leaf',
 ];
 
 /** Parts that read as dark from above, so they may only stand on dark modules. */
-export const DARK_PARTS: PartName[] = ['grass', 'blade', 'hedge', 'leaf', 'trunk', 'accent'];
+export const DARK_PARTS: PartName[] = ['grass', 'blade', 'hedge', 'leaf', 'trunk', 'fruit', 'accent'];
 
 /** Instance stride in PartBuffer.data: centre x, y, z, size x, y, z, rotation about y. */
 export const STRIDE = 7;
@@ -68,14 +75,17 @@ export interface Layout {
   trunkCells: number[];
 }
 
-/** Small deterministic hash → [0, 1). Same matrix, same tree. */
-export function hash(a: number, b: number, salt: number): number {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(salt | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
+/** How the garden around the tree is laid out (the tree itself comes from a TreeSpec). */
+export interface GardenStyle {
+  id: string;
+  /** Finder and alignment patterns as low dry-stone walls (two courses) around a shrub, instead of clipped hedges. */
+  stoneWalls: boolean;
+  /** Ground accents are small flowers with a dark eye (accent shade 3), not fallen petals. */
+  flowers: boolean;
 }
+
+export const SAKURA_GARDEN: GardenStyle = { id: 'sakura', stoneWalls: false, flowers: false };
+export const ISRAEL_GARDEN: GardenStyle = { id: 'israel', stoneWalls: true, flowers: true };
 
 class PartBuilder {
   private data: number[] = [];
@@ -98,16 +108,7 @@ class PartBuilder {
   }
 }
 
-interface Blob {
-  x: number;
-  z: number;
-  radius: number;
-  y: number;
-  up: number;
-  down: number;
-}
-
-export function buildLayout(m: QRMatrix): Layout {
+export function buildLayout(m: QRMatrix, tree: TreeSpec = SAKURA, garden: GardenStyle = SAKURA_GARDEN): Layout {
   const N = m.size;
   const half = N / 2;
   const span = N + 2 * QUIET;
@@ -116,7 +117,6 @@ export function buildLayout(m: QRMatrix): Layout {
   const zOf = (r: number) => r - half + 0.5;
   const idx = (r: number, c: number) => r * N + c;
   const inside = (r: number, c: number) => r >= 0 && c >= 0 && r < N && c < N;
-  const isDark = (r: number, c: number) => inside(r, c) && m.dark[idx(r, c)] === 1;
 
   const b: Record<PartName, PartBuilder> = Object.fromEntries(
     PART_NAMES.map((p) => [p, new PartBuilder()]),
@@ -164,7 +164,7 @@ export function buildLayout(m: QRMatrix): Layout {
   });
   b.plinth.push(0, RIM_BOTTOM - 0.55, 0, outer - 0.7, 0.55, outer - 0.7, 0, 0, -1);
 
-  // ── Where the crown may grow: clear of finder, separator, alignment and format modules ──
+  // ── Where the tree may grow: clear of finder, separator, alignment and format modules ──
   const reservedNear = new Uint8Array(N * N);
   for (let r = 0; r < N; r++) {
     for (let c = 0; c < N; c++) {
@@ -177,193 +177,73 @@ export function buildLayout(m: QRMatrix): Layout {
     }
   }
 
-  // ── Crown: a cluster of ellipsoid blobs, sampled only on dark modules ──
-  // A broad sakura crown: one dome, a ring of drooping clumps and a few clumps on top.
-  const blobs: Blob[] = [{ x: 0, z: 0, radius: 0.31 * N, y: 0.6 * N, up: 0.27 * N, down: 0.16 * N }];
-  const RING = 8;
-  for (let i = 0; i < RING; i++) {
-    const h1 = hash(i, 1, 91);
-    const h2 = hash(i, 2, 91);
-    const a = (i / RING) * Math.PI * 2 + 0.35 + (h1 - 0.5) * 0.45;
-    const d = N * (0.21 + 0.03 * h2);
-    blobs.push({
-      x: Math.cos(a) * d,
-      z: Math.sin(a) * d,
-      radius: N * (0.15 + 0.04 * h1),
-      y: N * (0.55 + 0.1 * h2),
-      up: N * (0.12 + 0.07 * h1),
-      down: N * (0.09 + 0.04 * h2),
-    });
-  }
-  for (let i = 0; i < 3; i++) {
-    const h1 = hash(i, 3, 93);
-    const a = (i / 3) * Math.PI * 2 + 1.1 + h1;
-    blobs.push({
-      x: Math.cos(a) * N * 0.13,
-      z: Math.sin(a) * N * 0.13,
-      radius: N * (0.15 + 0.03 * h1),
-      y: N * 0.76,
-      up: N * (0.12 + 0.04 * h1),
-      down: N * 0.05,
-    });
-  }
-  const colTop = new Int16Array(N * N).fill(-1);
-  const colBot = new Int16Array(N * N).fill(-1);
-  let crownRadius = 0;
-  let crownTop = 0;
-  let crownBottom = Infinity;
+  // ── The tree ──
+  const g = new Grower(m, reservedNear);
+  tree.grow(g);
+  const H = g.H;
+
+  // Voxels, keeping only those with an exposed face (interior ones are never seen).
+  const hidden = (r: number, c: number, y: number) => {
+    const i = idx(r, c);
+    return (
+      g.isFull(i, y + 1) &&
+      g.isFull(i, y - 1) &&
+      inside(r - 1, c) &&
+      g.isFull(i - N, y) &&
+      inside(r + 1, c) &&
+      g.isFull(i + N, y) &&
+      inside(r, c - 1) &&
+      g.isFull(i - 1, y) &&
+      inside(r, c + 1) &&
+      g.isFull(i + 1, y)
+    );
+  };
+  const covered = new Uint8Array(N * N); // a full-footprint voxel somewhere in the column
+  const leafy = new Uint8Array(N * N); // crown over this module
+  const occupied = new Uint8Array(N * N); // anything at all over this module
+  const baseWood = new Uint8Array(N * N); // a stem or root stands on this module
+  const baseWide = new Uint8Array(N * N); // ...and fills its whole footprint
+  const colLo = new Int16Array(N * N).fill(-1);
+  const colHi = new Int16Array(N * N).fill(-1);
+  const trunkCells: number[] = [];
   for (let r = 0; r < N; r++) {
     for (let c = 0; c < N; c++) {
       const i = idx(r, c);
-      if (!m.dark[i] || reservedNear[i]) continue;
-      const k = m.kind[i];
-      if (k !== KIND.DATA && k !== KIND.TIMING) continue;
-      const x = xOf(c);
-      const z = zOf(r);
-      let top = -Infinity;
-      let bot = Infinity;
-      for (const bl of blobs) {
-        const d2 = ((x - bl.x) ** 2 + (z - bl.z) ** 2) / bl.radius ** 2;
-        if (d2 >= 1) continue;
-        const s = Math.sqrt(1 - d2);
-        top = Math.max(top, bl.y + bl.up * s);
-        bot = Math.min(bot, bl.y - bl.down * s);
-      }
-      if (top === -Infinity) continue;
-      let t = Math.round(top + (hash(r, c, 3) - 0.5) * 1.6);
-      let bo = Math.round(bot + (hash(r, c, 4) - 0.5) * 1.4);
-      if (t - bo < 1) t = bo + 1;
-      bo = Math.max(bo, 2);
-      if (t <= bo) t = bo + 1;
-      colTop[i] = t;
-      colBot[i] = bo;
-      crownRadius = Math.max(crownRadius, Math.hypot(x, z) + 0.7);
-      crownTop = Math.max(crownTop, t);
-      crownBottom = Math.min(crownBottom, bo);
-    }
-  }
-
-  // Leaf voxels, keeping only those with an exposed face (interior ones are never seen).
-  const H = crownTop + 2;
-  const occ = new Uint8Array(N * N * H);
-  const at = (r: number, c: number, y: number) =>
-    inside(r, c) && y >= 0 && y < H ? occ[(r * N + c) * H + y] : 0;
-  for (let i = 0; i < N * N; i++) {
-    if (colTop[i] < 0) continue;
-    for (let y = colBot[i]; y < colTop[i]; y++) occ[i * H + y] = 1;
-  }
-  const LEAF = 1; // full module: neighbouring crown cubes meet, so no pale seams from above
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      const i = idx(r, c);
-      if (colTop[i] < 0) continue;
-      for (let y = colBot[i]; y < colTop[i]; y++) {
-        const hidden =
-          at(r - 1, c, y) && at(r + 1, c, y) && at(r, c - 1, y) && at(r, c + 1, y) && at(r, c, y - 1) && at(r, c, y + 1);
-        if (hidden) continue;
-        const h = hash(r * 131 + y, c, 5);
-        let shade: number;
-        if (y === colTop[i] - 1) shade = h < 0.6 ? 2 : 1;
-        else if (y === colBot[i]) shade = 0;
-        else shade = h < 0.25 ? 0 : h < 0.8 ? 1 : 2;
-        b.leaf.push(xOf(c), y, zOf(r), LEAF, LEAF, LEAF, 0, shade, i);
-      }
-    }
-  }
-
-  // ── Trunk: a stepped, tapering stack on the dark modules nearest the centre ──
-  const crownCells: Array<{ i: number; r: number; c: number; d: number }> = [];
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      const i = idx(r, c);
-      if (colTop[i] >= 0) crownCells.push({ i, r, c, d: Math.hypot(xOf(c), zOf(r)) });
-    }
-  }
-  crownCells.sort((a, b2) => a.d - b2.d);
-  const trunk = new Set<number>();
-  const roots = new Set<number>();
-  if (crownCells.length) {
-    const seed = crownCells[0];
-    let reach = Math.max(1.7, 0.06 * N);
-    let core: number[] = [];
-    for (let attempt = 0; attempt < 4 && core.length < 4; attempt++, reach += 0.6) {
-      core = grow(seed.r, seed.c, (r, c) => colTop[idx(r, c)] >= 0 && Math.hypot(xOf(c) - xOf(seed.c), zOf(r) - zOf(seed.r)) <= reach);
-    }
-    core.forEach((i) => trunk.add(i));
-    const cr = core.reduce((s, i) => s + Math.floor(i / N), 0) / core.length;
-    const cc = core.reduce((s, i) => s + (i % N), 0) / core.length;
-    const rootCells = grow(seed.r, seed.c, (r, c) => isDark(r, c) && Math.hypot(c - cc, r - cr) <= Math.max(3.2, 0.1 * N));
-    rootCells.forEach((i) => {
-      if (!trunk.has(i)) roots.add(i);
-    });
-
-    const dist = (i: number) => Math.hypot((i % N) - cc, Math.floor(i / N) - cr);
-    const sorted = [...trunk].sort((a, c2) => dist(a) - dist(c2));
-    const inner = new Set(sorted.slice(0, Math.max(2, Math.ceil(sorted.length * 0.5))));
-    for (const i of trunk) {
-      const r = Math.floor(i / N);
-      const c = i % N;
-      const reachTop = inner.has(i) ? colBot[i] : Math.max(2, Math.round(colBot[i] * (0.45 + 0.15 * hash(r, c, 8))));
-      for (let y = 0; y < reachTop; y++) {
-        const w = colTop[i] >= 0 ? 0.92 : 1;
-        b.trunk.push(xOf(c), y, zOf(r), w, 1, w, 0, Math.floor(hash(r * 7 + y, c, 9) * 3), i);
-      }
-    }
-    for (const i of roots) {
-      const r = Math.floor(i / N);
-      const c = i % N;
-      const near = dist(i) < 2.3;
-      const hgt = near ? 2 : 1;
-      for (let y = 0; y < hgt; y++) {
-        const w = colTop[i] >= 0 ? 0.92 : 1;
-        b.trunk.push(xOf(c), y, zOf(r), w, y === hgt - 1 && !near ? 0.7 : 1, w, 0, Math.floor(hash(r, c * 3 + y, 10) * 3), i);
-      }
-    }
-
-    // Branches climb outward one module per layer, but only across dark modules.
-    const BR = 5;
-    for (let j = 0; j < BR; j++) {
-      const ang = (j / BR) * Math.PI * 2 + 0.6 + (hash(j, 4, 12) - 0.5) * 0.6;
-      const dir = [Math.cos(ang), Math.sin(ang)];
-      let best = sorted[0];
-      let bestDot = -Infinity;
-      for (const i of inner) {
-        const dot = ((i % N) - cc) * dir[0] + (Math.floor(i / N) - cr) * dir[1];
-        if (dot > bestDot) {
-          bestDot = dot;
-          best = i;
+      const o = i * H;
+      for (let y = 0; y < H; y++) {
+        const mat = g.mat[o + y];
+        if (mat === EMPTY) continue;
+        occupied[i] = 1;
+        if (colLo[i] < 0) colLo[i] = y;
+        colHi[i] = y + 1;
+        if (g.isFull(i, y)) covered[i] = 1;
+        if (mat === LEAF) leafy[i] = 1;
+        if (mat === WOOD && y === 0) {
+          baseWood[i] = 1;
+          if (g.width[o] === 100) baseWide[i] = 1;
+          trunkCells.push(i);
+        }
+        if (g.isFull(i, y) && hidden(r, c, y)) continue;
+        const w = g.width[o + y] / 100;
+        const hgt = g.height[o + y] / 100;
+        if (mat === LEAF) {
+          const h = hash(r * 131 + y, c, 5);
+          let shade: number;
+          if (g.get(i, y + 1) !== LEAF) shade = h < 0.6 ? 2 : 1;
+          else if (g.get(i, y - 1) !== LEAF) shade = 0;
+          else shade = h < 0.25 ? 0 : h < 0.8 ? 1 : 2;
+          b.leaf.push(xOf(c), y, zOf(r), 1, 1, 1, 0, shade, i);
+        } else if (mat === WOOD) {
+          b.trunk.push(xOf(c), y, zOf(r), w, hgt, w, 0, g.shade[o + y], i);
+        } else if (mat === FRUIT) {
+          b.fruit.push(xOf(c), y, zOf(r), w, hgt, w, 0, g.shade[o + y], i);
         }
       }
-      let r = Math.floor(best / N);
-      let c = best % N;
-      let y = Math.max(2, Math.floor(colBot[best] * (0.5 + 0.25 * hash(j, 5, 12))));
-      for (let step = 0; step < 12; step++) {
-        let next = -1;
-        let nextDot = 0.25;
-        for (let dr = -1; dr <= 1; dr++) {
-          for (let dc = -1; dc <= 1; dc++) {
-            if (!dr && !dc) continue;
-            if (!isDark(r + dr, c + dc)) continue;
-            const len = Math.hypot(dr, dc);
-            const dot = (dc * dir[0] + dr * dir[1]) / len;
-            if (dot > nextDot) {
-              nextDot = dot;
-              next = idx(r + dr, c + dc);
-            }
-          }
-        }
-        if (next < 0) break;
-        r = Math.floor(next / N);
-        c = next % N;
-        y += 1;
-        if (colBot[next] < 0) break; // only under the crown, where a full crown column covers it
-        if (y >= colBot[next]) break; // reached the crown
-        b.trunk.push(xOf(c), y, zOf(r), 0.72, 1, 0.72, 0, Math.floor(hash(r, c, 13 + j) * 3), next);
-      }
     }
   }
+  for (const f of g.loose) b.fruit.push(f.x, f.bottom, f.z, f.sx, f.sy, f.sz, 0, f.shade, f.cell);
 
-  // ── Garden: hedges on finder / alignment modules, pixel grass on the other dark modules ──
+  // ── Garden: hedges or stone walls on finder / alignment modules, pixel grass on the other dark modules ──
   for (let r = 0; r < N; r++) {
     for (let c = 0; c < N; c++) {
       const i = idx(r, c);
@@ -373,18 +253,32 @@ export function buildLayout(m: QRMatrix): Layout {
       if (k === KIND.FINDER || k === KIND.ALIGNMENT) {
         const center = k === KIND.FINDER ? isFinderCenter(r, c, N) : isAlignmentCenter(r, c, m);
         const height = k === KIND.FINDER ? (center ? 1.7 : 1.05) : center ? 1.35 : 0.85;
-        b.hedge.push(xOf(c), 0, zOf(r), 1, height + h * 0.08, 1, 0, Math.floor(h * 3), i);
+        if (!garden.stoneWalls) {
+          b.hedge.push(xOf(c), 0, zOf(r), 1, height + h * 0.08, 1, 0, Math.floor(h * 3), i);
+        } else if (!center) {
+          // a dry-stone wall: a full lower course and a slightly narrower, uneven upper course
+          const low = height * (0.48 + 0.08 * hash(r, c, 25));
+          const topW = 0.86 + 0.08 * hash(r, c, 26);
+          b.hedge.push(xOf(c), 0, zOf(r), 1, low, 1, 0, Math.floor(h * 3), i);
+          b.hedge.push(xOf(c), low, zOf(r), topW, height - low + hash(r, c, 27) * 0.16, topW, 0, Math.floor(hash(r, c, 28) * 3), i);
+        } else {
+          // a clipped shrub inside the wall
+          b.hedge.push(xOf(c), 0, zOf(r), 1, height * 0.82 + h * 0.1, 1, 0, 3 + Math.floor(h * 3), i);
+          b.hedge.push(xOf(c), height * 0.82, zOf(r), 0.7, 0.3 + h * 0.12, 0.7, 0, 3 + Math.floor(hash(r, c, 29) * 3), i);
+        }
         continue;
       }
-      if (trunk.has(i) || roots.has(i)) continue;
-      const underCrown = colTop[i] >= 0;
+      if (baseWood[i] && (covered[i] || baseWide[i])) continue; // a stem or root fills this module
+      const underCrown = covered[i] === 1;
       if (underCrown && h > 0.5) {
         maybeAccent(r, c, i, 0, true);
         continue;
       }
       const base = underCrown ? 0.18 + h * 0.1 : 0.26 + hash(r, c, 22) * 0.22;
       b.grass.push(xOf(c), 0, zOf(r), 1, base, 1, 0, Math.floor(hash(r, c, 23) * 3), i);
-      const blades = underCrown ? (h < 0.25 ? 1 : 0) : 2 + Math.floor(hash(r, c, 24) * 3);
+      if (baseWood[i]) continue; // a thin stem rises from this tuft
+      const clear = !occupied[i] || colLo[i] >= 2; // blades stay below anything overhead
+      const blades = !clear ? 0 : underCrown ? (h < 0.25 ? 1 : 0) : 2 + Math.floor(hash(r, c, 24) * 3);
       for (let j = 0; j < blades; j++) {
         const ox = (hash(r, c, 30 + j) - 0.5) * 0.62;
         const oz = (hash(r, c, 40 + j) - 0.5) * 0.62;
@@ -397,6 +291,16 @@ export function buildLayout(m: QRMatrix): Layout {
 
   function maybeAccent(r: number, c: number, i: number, y: number, underCrown: boolean) {
     const h = hash(r, c, 70);
+    if (garden.flowers) {
+      // anemones: a red flower with a dark eye, out in the sun only
+      if (underCrown || h > 0.15) return;
+      const ox = (hash(r, c, 71) - 0.5) * 0.3;
+      const oz = (hash(r, c, 73) - 0.5) * 0.3;
+      const rot = Math.PI / 4 + (hash(r, c, 75) - 0.5) * 0.3;
+      b.accent.push(xOf(c) + ox, y + 0.01, zOf(r) + oz, 0.3, 0.07, 0.3, rot, Math.floor(hash(r, c, 77) * 3), i);
+      b.accent.push(xOf(c) + ox, y + 0.08, zOf(r) + oz, 0.1, 0.04, 0.1, rot, 3, i);
+      return;
+    }
     if (h > (underCrown ? 0.55 : 0.16)) return;
     const n = underCrown && h < 0.2 ? 2 : 1;
     for (let j = 0; j < n; j++) {
@@ -407,38 +311,27 @@ export function buildLayout(m: QRMatrix): Layout {
     }
   }
 
-  function grow(r0: number, c0: number, ok: (r: number, c: number) => boolean): number[] {
-    const seen = new Set<number>([idx(r0, c0)]);
-    const queue = [[r0, c0]];
-    while (queue.length) {
-      const [r, c] = queue.pop()!;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const rr = r + dr;
-          const cc2 = c + dc;
-          if (!inside(rr, cc2) || seen.has(idx(rr, cc2)) || !ok(rr, cc2)) continue;
-          seen.add(idx(rr, cc2));
-          queue.push([rr, cc2]);
-        }
-      }
-    }
-    return [...seen];
-  }
-
-  // ── Framing points: base corners plus the crown's outline ──
+  // ── Framing points: base corners plus the tree's outline ──
   const frame: number[] = [];
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      frame.push(sx * outer / 2, RIM_TOP, sz * outer / 2, sx * outer / 2, RIM_BOTTOM - 0.55, sz * outer / 2);
+      frame.push((sx * outer) / 2, RIM_TOP, (sz * outer) / 2, (sx * outer) / 2, RIM_BOTTOM - 0.55, (sz * outer) / 2);
     }
   }
+  let crownRadius = 0;
+  let crownTop = 0;
+  let crownBottom = Infinity;
   for (let i = 0; i < N * N; i++) {
-    if (colTop[i] < 0) continue;
+    if (colHi[i] < 0) continue;
     const x = xOf(i % N);
     const z = zOf(Math.floor(i / N));
     for (const dx of [-0.5, 0.5]) {
-      for (const dz of [-0.5, 0.5]) frame.push(x + dx, colTop[i], z + dz, x + dx, colBot[i], z + dz);
+      for (const dz of [-0.5, 0.5]) frame.push(x + dx, colHi[i], z + dz, x + dx, colLo[i], z + dz);
     }
+    if (!leafy[i]) continue;
+    crownRadius = Math.max(crownRadius, Math.hypot(x, z) + 0.7);
+    crownTop = Math.max(crownTop, colHi[i]);
+    crownBottom = Math.min(crownBottom, colLo[i]);
   }
 
   const parts = Object.fromEntries(PART_NAMES.map((p) => [p, b[p].build()])) as Record<PartName, PartBuffer>;
@@ -449,7 +342,7 @@ export function buildLayout(m: QRMatrix): Layout {
     parts,
     frame: Float32Array.from(frame),
     canopy: { radius: crownRadius, bottom: crownBottom === Infinity ? 0 : crownBottom, top: crownTop },
-    trunkCells: [...trunk],
+    trunkCells,
   };
 }
 

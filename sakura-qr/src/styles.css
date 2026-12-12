@@ -198,7 +198,8 @@ button {
   align-items: center;
   gap: 8px;
   height: 54px;
-  padding: 0 6px 0 16px;
+  padding-block: 0;
+  padding-inline: 16px 6px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--field);
@@ -326,7 +327,8 @@ button {
   justify-content: space-between;
   gap: 12px;
   min-height: 40px;
-  padding: 0 4px 0 6px;
+  padding-block: 0;
+  padding-inline: 6px 4px;
   transition: opacity 0.2s;
 }
 

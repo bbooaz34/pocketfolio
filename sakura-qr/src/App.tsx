@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { shareLink } from './share.ts';
+import { linkFromQuery, useReducedMotion } from './hooks.ts';
 import { encodeQR } from './qr.ts';
 import { parseUrlInput } from './url.ts';
 import { LEAF_SWATCHES, SEASONS, scenePalette, type Season } from './palettes.ts';
@@ -12,30 +14,8 @@ import { BlossomMark, LinkIcon, ShareIcon, SpeakerIcon, TapIcon } from './compon
 export const DEMO_URL = 'https://www.instagram.com/abdou.designn/';
 const CREDIT_URL = 'https://www.instagram.com/abdou.designn/';
 
-function initialUrl(): string {
-  const fromQuery = new URLSearchParams(window.location.search).get('url');
-  if (fromQuery) {
-    const res = parseUrlInput(fromQuery);
-    if (res.ok) return res.value;
-  }
-  return DEMO_URL;
-}
-
-function useReducedMotion(): boolean {
-  const query = '(prefers-reduced-motion: reduce)';
-  const [reduced, setReduced] = useState(() => window.matchMedia?.(query).matches ?? false);
-  useEffect(() => {
-    const mq = window.matchMedia?.(query);
-    if (!mq) return;
-    const on = () => setReduced(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return reduced;
-}
-
 export default function App() {
-  const [url, setUrl] = useState(initialUrl);
+  const [url, setUrl] = useState(() => linkFromQuery(parseUrlInput, DEMO_URL));
   const [draft, setDraft] = useState(url);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -84,17 +64,9 @@ export default function App() {
   }, [view]);
 
   const share = async () => {
-    const data: ShareData = { title: 'Sakura QR', url };
-    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
-      try {
-        await navigator.share(data);
-        return;
-      } catch (err) {
-        if ((err as DOMException)?.name === 'AbortError') return;
-      }
-    }
-    if (await copyText(url)) flash('Link copied');
-    else flash('Couldn’t copy — select the link and copy it');
+    const result = await shareLink('Sakura QR', url);
+    if (result === 'copied') flash('Link copied');
+    else if (result === 'failed') flash('Couldn’t copy — select the link and copy it');
   };
 
   const toggleSound = () => {
@@ -223,29 +195,4 @@ export default function App() {
       </main>
     </div>
   );
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    /* fall through to the legacy path */
-  }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
-  } catch {
-    return false;
-  }
 }

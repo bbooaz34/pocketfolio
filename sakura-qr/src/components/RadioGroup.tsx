@@ -20,7 +20,9 @@ interface Props<T extends string> {
 export function RadioGroup<T extends string>({ label, options, value, onChange, className, itemClassName, disabled }: Props<T>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
-    const delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    // Left and right follow the reading direction: in a right-to-left page, left moves forward.
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+    const delta = { ArrowRight: rtl ? -1 : 1, ArrowDown: 1, ArrowLeft: rtl ? 1 : -1, ArrowUp: -1 }[e.key];
     let next = -1;
     if (delta) next = (i + delta + options.length) % options.length;
     if (e.key === 'Home') next = 0;

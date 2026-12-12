@@ -136,16 +136,57 @@ Not tested here:
 The 400-character link builds about 68k cubes and took about 3.5 s to redraw in
 software rendering. Typical links (version 4, 33 modules) use about 5k.
 
+## עץ QR — the Israeli version
+
+**גרסה ישראלית:** קישור הופך לעץ ארץ־ישראלי מקוביות, ובמבט מלמעלה העץ הוא קוד QR
+שאפשר לסרוק. הממשק בעברית, מימין לשמאל.
+
+`il.html` is a second page from the same code: a Hebrew, right-to-left interface
+where the link grows one of eight trees common in Israel. Open it at
+`http://localhost:5173/il.html` (dev) or `dist/il.html` (build). Add `?tree=` to
+choose the tree, for example `?tree=almond`, as well as `?url=`.
+
+![The eight trees, each grown from the same link](docs/il-trees.png)
+
+| Tree | Shape |
+|---|---|
+| זית · olive (*Olea europaea*) | Low, wide, layered silver-green crown on three twisting stems; olives |
+| אלון · Palestine oak (*Quercus calliprinos*) | Dense, dark, lumpy dome; heavy limbs; acorns |
+| שקדיה · almond (*Prunus dulcis*) | In bloom: an airy pink-white cloud with its dark branches showing through; falling petals |
+| חרוב · carob (*Ceratonia siliqua*) | Very dense, dark dome that reaches low; long hanging pods |
+| תמר · date palm (*Phoenix dactylifera*) | Tall ringed trunk, fifteen drooping fronds, date clusters |
+| ברוש · cypress (*Cupressus sempervirens*) | Three narrow flames in a row |
+| רימון · pomegranate (*Punica granatum*) | Rounded shrub on thin stems, red fruit in its surface |
+| תאנה · fig (*Ficus carica*) | Broad, light-green crown on smooth grey limbs; figs |
+
+The garden is local too: Jerusalem-stone tiles and a golden limestone rim. The
+finder patterns are basalt dry-stone walls with rosemary inside, and red anemones
+grow in the grass. The chimes use a Hijaz scale. Errors, notices and labels are in
+Hebrew. The link field stays left-to-right inside the right-to-left layout, and
+arrow keys in the tree picker follow the reading direction (← moves forward).
+Hebrew links such as `https://he.wikipedia.org/wiki/זית_אירופי` are encoded
+exactly as typed, as UTF-8.
+
+How the trees are grown: `src/scene/grow.ts` holds the building blocks (crown
+blobs, stems that climb only over dark modules, root flares, hanging and surface
+fruit). `src/scene/trees.ts` describes each species with them, and the sakura is
+one of those descriptions. Every species keeps the same rule as the sakura, and the
+same tests check it: anything dark stands inside a dark module and covers it edge
+to edge.
+
 ## Files
 
 ```
 src/qr.ts                   encoder wrapper + module classification
-src/url.ts                  http(s) validation
+src/url.ts                  http(s) validation (error codes for other languages)
 src/palettes.ts             seasons, leaf swatches, scan-contrast maths
-src/scene/layout.ts         matrix → voxel layout (pure, unit-tested)
+src/scene/grow.ts           tree-growing building blocks on the voxel grid
+src/scene/trees.ts          tree shapes: sakura and the eight Israeli trees
+src/scene/layout.ts         matrix + tree → voxel layout (pure, unit-tested)
 src/scene/SakuraScene.ts    Three.js scene, camera reveal, particles
 src/audio.ts                optional Web Audio ambience
-src/App.tsx                 UI: field, share, seasons, leaves, speaker
-tests/unit/                 layout / projection / validation tests
-tests/e2e/                  Playwright run + screenshot decoding
+src/App.tsx                 Sakura QR UI: field, share, seasons, leaves, speaker
+il.html, src/il/            עץ QR: Hebrew UI, species, palettes, pixel icons
+tests/unit/                 layout / projection / validation tests, every tree
+tests/e2e/                  Playwright run + screenshot decoding, both pages
 ```

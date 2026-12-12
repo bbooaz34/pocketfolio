@@ -1,0 +1,165 @@
+/* The Israeli version: Hebrew, right to left, on the same frame as Sakura QR. */
+
+.il {
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans Hebrew', 'Arial Hebrew', Arial, sans-serif;
+}
+
+.il .wordmark {
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: 0;
+}
+
+.il .wordmark-latin {
+  font-size: 13px;
+  letter-spacing: 0.16em;
+}
+
+.il .credit {
+  font-size: 12.5px;
+}
+
+.il .hint {
+  font-size: 13.5px;
+}
+
+/* A link reads left to right even inside a right-to-left field; short links sit by the icon. */
+.il .url-field input {
+  text-align: right;
+}
+
+.il .url-field input:focus {
+  text-align: left;
+}
+
+.il .url-msg {
+  font-size: 12.5px;
+}
+
+/* ── Species picker: four by two, a dark pill for the chosen tree ── */
+
+.species {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 4px;
+  border-radius: 22px;
+  background: var(--pill);
+}
+
+.species-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 42px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s;
+}
+
+.species-item:hover {
+  color: var(--ink);
+}
+
+.species-item[aria-checked='true'] {
+  background: var(--ink);
+  color: #fbf8f3;
+  box-shadow: 0 3px 8px -4px rgba(0, 0, 0, 0.5);
+}
+
+.species-item:focus-visible {
+  outline-offset: 1px;
+}
+
+.species-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fbf9f5;
+}
+
+.species-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding-inline: 8px 0;
+}
+
+.species-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.species-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.species-title strong {
+  font-weight: 650;
+}
+
+.species-title i {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.species-fact {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-height: 700px) {
+  .species-item {
+    height: 38px;
+  }
+  .species-row {
+    min-height: 42px;
+  }
+}
+
+@media (max-width: 360px) {
+  .species-item {
+    gap: 4px;
+    font-size: 13.5px;
+  }
+  .species-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* Wide screens: all eight trees in one row, so the diorama keeps the height. */
+@media (min-width: 720px) {
+  .il .controls {
+    max-width: 640px;
+  }
+  .species {
+    grid-template-columns: repeat(8, 1fr);
+  }
+  .species-item {
+    gap: 5px;
+    padding: 0 2px;
+    font-size: 14px;
+  }
+}

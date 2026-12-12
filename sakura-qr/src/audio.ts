@@ -11,12 +11,16 @@ const SCALES: Record<Season, number[]> = {
   autumn: [392.0, 440.0, 493.88, 587.33, 659.25, 783.99],
 };
 
+/** Hijaz (Phrygian dominant) on D: the chimes of the Israeli version. */
+export const HIJAZ = [587.33, 622.25, 739.99, 783.99, 880.0, 932.33, 1046.5, 1174.66];
+
 export class Ambience {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private breeze: GainNode | null = null;
   private timer = 0;
   private season: Season = 'autumn';
+  private scale: number[] | null = null;
   private on = false;
 
   get enabled() {
@@ -60,6 +64,11 @@ export class Ambience {
     }
   }
 
+  /** Use a fixed scale instead of the season's. */
+  setScale(notes: number[]) {
+    this.scale = notes;
+  }
+
   /** A soft rising (to the QR) or falling (back to the tree) whoosh. */
   whoosh(up: boolean) {
     if (!this.on || !this.ctx || !this.master) return;
@@ -99,7 +108,7 @@ export class Ambience {
   private chime(notes = 1) {
     if (!this.ctx || !this.master) return;
     const ctx = this.ctx;
-    const scale = SCALES[this.season];
+    const scale = this.scale ?? SCALES[this.season];
     for (let n = 0; n < notes; n++) {
       const f = scale[Math.floor(Math.random() * scale.length)];
       const t = ctx.currentTime + n * 0.18;

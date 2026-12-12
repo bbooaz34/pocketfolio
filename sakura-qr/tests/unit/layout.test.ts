@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import jsQR from 'jsqr';
 import { encodeQR, KIND } from '../../src/qr.ts';
-import { buildLayout, DARK_PARTS, STRIDE, PART_NAMES, QUIET, type Layout } from '../../src/scene/layout.ts';
+import { buildLayout, DARK_PARTS, STRIDE, PART_NAMES, QUIET, ISRAEL_GARDEN, type Layout } from '../../src/scene/layout.ts';
+import { ISRAELI_TREES } from '../../src/scene/trees.ts';
 import { parseUrlInput } from '../../src/url.ts';
 
 const URLS = [
@@ -169,6 +170,83 @@ for (const url of URLS.slice(0, 2)) {
     assert.equal(bad, 0, `${bad} top-view samples disagree with the matrix`);
   });
 }
+
+// ── Trees of the Israeli version: the same guarantees for every species ──
+
+const IL_URLS = [
+  'https://www.instagram.com/abdou.designn/',
+  'https://he.wikipedia.org/wiki/זית_אירופי',
+  'https://a.co',
+  'https://www.kkl.org.il/forests-in-israel/' + 'trees-and-plants/'.repeat(5) + '?tree=olive&lang=he',
+];
+
+for (const tree of ISRAELI_TREES) {
+  for (const url of IL_URLS) {
+    test(`${tree.id}: dark voxels only on dark modules, top view decodes — ${url}`, () => {
+      const m = encodeQR(url);
+      const layout = buildLayout(m, tree, ISRAEL_GARDEN);
+      const N = m.size;
+      for (const part of DARK_PARTS) {
+        const buf = layout.parts[part];
+        for (let k = 0; k < buf.count; k++) {
+          const cell = buf.cell[k];
+          assert.ok(cell >= 0 && m.dark[cell] === 1, `${part} #${k} stands on a light module`);
+          const bb = bounds(buf.data, k);
+          const x0 = (cell % N) - N / 2;
+          const z0 = Math.floor(cell / N) - N / 2;
+          const eps = 1e-4;
+          assert.ok(bb.x0 >= x0 - eps && bb.x1 <= x0 + 1 + eps, `${part} #${k} spills out of its module in x`);
+          assert.ok(bb.z0 >= z0 - eps && bb.z1 <= z0 + 1 + eps, `${part} #${k} spills out of its module in z`);
+        }
+      }
+      const minLeaf = tree.id === 'palm' ? 80 : 150; // a palm's crown is a few fronds
+      assert.ok(layout.parts.leaf.count > minLeaf, `crown is too thin (${layout.parts.leaf.count})`);
+      assert.ok(layout.parts.trunk.count > 5, `trunk is missing (${layout.parts.trunk.count})`);
+      const top = projectTop(layout);
+      let mismatches = 0;
+      for (let i = 0; i < top.length; i++) if (top[i] !== m.dark[i]) mismatches++;
+      assert.equal(mismatches, 0);
+      const { px, W } = toImage(top, N);
+      assert.equal(jsQR(px, W, W)?.data, url);
+    });
+  }
+  for (const url of IL_URLS.slice(0, 2)) {
+    test(`${tree.id}: dark modules fully covered, light modules clear — ${url}`, () => {
+      const m = encodeQR(url);
+      const { dark, R, samples } = rasterTop(buildLayout(m, tree, ISRAEL_GARDEN));
+      let bad = 0;
+      for (let zi = 0; zi < R; zi++) {
+        for (let xi = 0; xi < R; xi++) {
+          const cell = Math.floor(zi / samples) * m.size + Math.floor(xi / samples);
+          if (dark[zi * R + xi] !== m.dark[cell]) bad++;
+        }
+      }
+      assert.equal(bad, 0, `${bad} top-view samples disagree with the matrix`);
+    });
+  }
+}
+
+test('species grow different shapes from the same code', () => {
+  const m = encodeQR(IL_URLS[0]);
+  const shape = (t: (typeof ISRAELI_TREES)[number]) => {
+    const l = buildLayout(m, t, ISRAEL_GARDEN);
+    return { top: l.canopy.top, radius: l.canopy.radius, fruit: l.parts.fruit.count, leaf: l.parts.leaf.count };
+  };
+  const s = Object.fromEntries(ISRAELI_TREES.map((t) => [t.id, shape(t)]));
+  assert.ok(s.cypress.top > s.olive.top * 1.25, 'cypress should be far taller than olive');
+  assert.ok(s.olive.radius > s.cypress.radius, 'olive should be wider than a cypress row');
+  assert.ok(s.palm.top > s.carob.top, 'the palm should stand above the carob');
+  for (const id of ['olive', 'oak', 'carob', 'palm', 'pomegranate', 'fig']) assert.ok(s[id].fruit > 0, `${id} has no fruit`);
+  assert.equal(s.almond.fruit, 0);
+  assert.equal(new Set(Object.values(s).map((v) => v.leaf)).size, ISRAELI_TREES.length);
+});
+
+test('a Hebrew link is encoded as UTF-8 and decodes to the same text', () => {
+  const url = IL_URLS[1];
+  const m = encodeQR(url);
+  const { px, W } = toImage(m.dark, m.size);
+  assert.equal(jsQR(px, W, W)?.data, url);
+});
 
 test('function patterns are classified and kept', () => {
   const m = encodeQR(URLS[0]);

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { QRMatrix } from '../qr.ts';
 import { topFactor, type ScenePalette } from '../palettes.ts';
-import { buildLayout, PART_NAMES, STRIDE, type Layout, type PartName } from './layout.ts';
+import { buildLayout, PART_NAMES, SAKURA_GARDEN, STRIDE, type GardenStyle, type Layout, type PartName } from './layout.ts';
+import { SAKURA, type TreeSpec } from './trees.ts';
 
 export type View = 'tree' | 'qr';
 
@@ -39,6 +40,7 @@ export interface SceneDebug {
   frames: number;
   qrText: string | null;
   qrVersion: number | null;
+  treeId: string | null;
 }
 
 /**
@@ -85,6 +87,7 @@ const EDGE: Partial<Record<PartName, number>> = {
   hedge: 0.16,
   grass: 0.12,
   trunk: 0.2,
+  fruit: 0.14,
   rim: 0.12,
   plinth: 0.1,
 };
@@ -118,6 +121,8 @@ export class SakuraScene {
   private particles: Particle[] = [];
   private layout: Layout | null = null;
   private matrix: QRMatrix | null = null;
+  private buildKey = '';
+  private treeId: string | null = null;
   private palette: ScenePalette | null = null;
   private progress = 0;
   private target = 0;
@@ -204,10 +209,17 @@ export class SakuraScene {
 
   // ── Public API ──
 
-  setCode(matrix: QRMatrix) {
-    if (this.matrix && this.matrix.text === matrix.text) return;
+  /**
+   * Grows the tree for a code. Only a new link or a new kind of tree rebuilds
+   * the voxels; the scene, camera and palette stay as they are.
+   */
+  setCode(matrix: QRMatrix, tree: TreeSpec = SAKURA, garden: GardenStyle = SAKURA_GARDEN) {
+    const key = `${tree.id}|${garden.id}|${matrix.text}`;
+    if (key === this.buildKey) return;
+    this.buildKey = key;
     this.matrix = matrix;
-    this.layout = buildLayout(matrix);
+    this.treeId = tree.id;
+    this.layout = buildLayout(matrix, tree, garden);
     this.builds++;
     const scale = WORLD / this.layout.outer;
     this.root.scale.setScalar(scale);
@@ -287,6 +299,7 @@ export class SakuraScene {
       frames: this.frames,
       qrText: this.matrix?.text ?? null,
       qrVersion: this.matrix?.version ?? null,
+      treeId: this.treeId,
     };
   }
 
@@ -330,8 +343,15 @@ export class SakuraScene {
           return pal.trunk;
         case 'accent':
           return pal.accent;
+        case 'fruit':
+          return pal.fruit;
+        case 'tile':
+        case 'mortar':
+        case 'rim':
+        case 'plinth':
+          return pal.ground?.[part] ?? STATIC_COLORS[part] ?? null;
         default:
-          return STATIC_COLORS[part] ?? null;
+          return null;
       }
     };
     const { c } = this.tmp;
@@ -339,7 +359,7 @@ export class SakuraScene {
       const colors = colorsFor(part);
       const mesh = this.meshes.get(part);
       const mat = this.materials[part];
-      if (part === 'accent') {
+      if (part === 'accent' || part === 'fruit') {
         if (mesh) mesh.visible = !!colors;
       }
       if (!colors) continue;

@@ -24,6 +24,13 @@ export const LEAF_SWATCHES: LeafSwatch[] = [
   { id: 'mist', name: 'Pale blue-gray', swatch: '#b8c4d2', leaf: ['#9eacbe', '#b3c0cf', '#c9d3de'] },
 ];
 
+export interface GroundPalette {
+  tile: string[];
+  mortar: string[];
+  rim: string[];
+  plinth: string[];
+}
+
 export interface ScenePalette {
   key: string;
   season: Season;
@@ -32,8 +39,12 @@ export interface ScenePalette {
   blade: string[];
   hedge: string[];
   trunk: string[];
-  /** fallen petals / leaves on the ground; null hides them */
+  /** fallen petals / leaves / flowers on the ground; null hides them */
   accent: string[] | null;
+  /** olives, acorns, pods, dates, pomegranates, figs; null when the tree bears none */
+  fruit: string[] | null;
+  /** tiles, mortar, stone rim and plinth; the scene's pale stone when omitted */
+  ground?: GroundPalette;
   /** drifting particles in the tree view; null for none */
   particles: { colors: string[]; size: [number, number] } | null;
   /** tint of the soft ambient light, for a seasonal mood */
@@ -53,6 +64,7 @@ export function scenePalette(season: Season, leafId: string): ScenePalette {
       hedge: ['#356b30', '#3f7838', '#4a843f'],
       trunk: TRUNK,
       accent: null,
+      fruit: null,
       particles: null,
       sky: '#fffbef',
     };
@@ -67,6 +79,7 @@ export function scenePalette(season: Season, leafId: string): ScenePalette {
       hedge: ['#b18e3f', '#bf9c4a', '#caa855'],
       trunk: TRUNK,
       accent: ['#d9782a', '#c95f2b', '#e6a03c'],
+      fruit: null,
       particles: { colors: ['#e88a2e', '#f2a640', '#d8662c'], size: [0.42, 0.3] },
       sky: '#fff6e8',
     };
@@ -81,6 +94,7 @@ export function scenePalette(season: Season, leafId: string): ScenePalette {
     hedge: ['#4b8b3b', '#579846', '#63a451'],
     trunk: TRUNK,
     accent: sw.leaf,
+    fruit: null,
     particles: { colors: [sw.leaf[1], sw.leaf[2], sw.swatch], size: [0.34, 0.26] },
     sky: '#fff8f4',
   };
